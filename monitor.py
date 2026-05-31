@@ -1,4 +1,5 @@
 import sys
+import time
 from PyQt5.QtWidgets import QApplication
 from PyQt5.QtCore import QTimer
 from sensor_esp32 import SensorESP32
@@ -9,37 +10,90 @@ from view_monitor_inst import ViewMonitor
 # ==============================================================================
 tamanho_janela = 300
 dados_brutos = [0] * tamanho_janela
-rodando = False
+fase = 'espera' # Estados: 'espera', 'monitorando', 'gravando'
+
+# Variáveis de Gravação
+FREQ_AMOSTRAGEM = 100.0 # Hz (Mantendo o padrão do Berry: 1 amostra a cada 0.01s)
+arquivo_log = None
+contador_amostras = 0
+tempo_inicio_gravacao = 0
+duracao_segundos = 120
 
 # ==============================================================================
 # LÓGICA / CONTROLLER
 # ==============================================================================
 def receber_dado(valor):
-    """Callback do Sensor: Adiciona o número limpo à memória se o botão INICIAR foi pressionado."""
-    global dados_brutos
-    if rodando:
+    """Callback da porta Serial."""
+    global dados_brutos, contador_amostras
+    if fase in ['monitorando', 'gravando']:
         dados_brutos.append(valor)
         dados_brutos = dados_brutos[1:]
+        
+        # Lógica de gravação contínua no TXT
+        if fase == 'gravando' and arquivo_log is not None:
+            sub_tempo = contador_amostras / FREQ_AMOSTRAGEM
+            arquivo_log.write(f"{sub_tempo:.3f} {valor}\n")
+            contador_amostras += 1
 
 def atualizar_tela():
-    """Relógio do GUI: Pede à View para se desenhar com a memória atual."""
-    if rodando:
+    """Relógio do GUI (QTimer a cada 20ms)."""
+    if fase in ['monitorando', 'gravando']:
         view.atualizar_graficos(dados_brutos)
+        
+    # Animação do botão e limite de tempo
+    if fase == 'gravando':
+        decorrido = time.time() - tempo_inicio_gravacao
+        if decorrido >= duracao_segundos:
+            finalizar_gravacao()
+        else:
+            view.atualizar_botao_salvar(f"{decorrido:.0f}s / {duracao_segundos:.0f}s", "#ff6666")
+
+def finalizar_gravacao():
+    global fase, arquivo_log
+    if arquivo_log:
+        arquivo_log.close()
+        arquivo_log = None
+    fase = 'monitorando'
+    view.atualizar_botao_salvar("GRAVAR", "#33b5e5")
+    print("[SISTEMA] Gravação finalizada! Salvo em 'sinal_bruto.txt'.")
 
 # --- Callbacks dos Botões ---
 def on_btn_iniciar():
-    global rodando
-    rodando = True
+    global fase
+    fase = 'monitorando'
     view.btn_iniciar.setText("MONITORANDO")
-    view.btn_iniciar.setStyleSheet("background-color: #338855; font-weight: bold; color: white;")
+    view.btn_iniciar.setStyleSheet("background-color: #338855; font-weight: bold; border: 1px solid black; color: white;")
     print("[SISTEMA] Monitoramento Iniciado.")
 
+def on_btn_salvar():
+    global fase, arquivo_log, contador_amostras, tempo_inicio_gravacao, duracao_segundos
+    
+    # Só permite gravar se a placa já estiver rodando
+    if fase == 'monitorando':
+        try:
+            # Busca o valor que o usuário digitou na tela
+            minutos = float(view.inputs['minutos'].text())
+        except ValueError:
+            minutos = 2.0 # Fallback caso digitem letras
+            
+        duracao_segundos = minutos * 60.0
+        tempo_inicio_gravacao = time.time()
+        contador_amostras = 0
+        
+        # Inicia a "máquina fotográfica"
+        arquivo_log = open("sinal_bruto.txt", "w")
+        fase = 'gravando'
+        
+        view.atualizar_botao_salvar("GRAVANDO...", "orange")
+        print(f"[SISTEMA] Gravando sinal bruto por {minutos} minuto(s)...")
+
 def on_btn_parar():
-    global rodando
-    rodando = False
-    print("[SISTEMA] Parando monitoramento...")
+    global fase
+    fase = 'espera'
+    if arquivo_log:
+        arquivo_log.close()
     sensor.parar()
-    app.quit() # Fecha a janela em segurança
+    app.quit()
 
 # ==============================================================================
 # INICIALIZAÇÃO
@@ -50,6 +104,7 @@ if __name__ == '__main__':
     # 1. Configura os callbacks que a View vai chamar
     callbacks = {
         'btn_iniciar': on_btn_iniciar,
+        'btn_salvar': on_btn_salvar,
         'btn_parar': on_btn_parar
     }
     

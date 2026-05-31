@@ -10,6 +10,7 @@ class ViewMonitor(QWidget):
         super().__init__()
         self.callbacks = callbacks
         self.config = config_iniciais
+        self.inputs = {}
         
         self.setWindowTitle("Monitor Live - Instrumentação")
         self.resize(1300, 750) 
@@ -154,9 +155,9 @@ class ViewMonitor(QWidget):
         
         layout_inf.addSpacing(20) 
         
-        layout_inf.addLayout(self._criar_input("Minutos", self.config.get('duracao', '2.0')))
+        layout_inf.addLayout(self._criar_input("Minutos", self.config.get('duracao', '2.0'),'minutos'), stretch=1)
         
-        self.btn_salvar = self._criar_botao("GRAVAR", "#33b5e5", None)
+        self.btn_salvar = self._criar_botao("GRAVAR", "#33b5e5", self.callbacks.get('btn_salvar'))
         self.btn_report = self._criar_botao("REPORT", "#ffff66", None)
         self.btn_parar = self._criar_botao("PARAR", "#ff3333", self.callbacks.get('btn_parar'))
         
@@ -166,12 +167,13 @@ class ViewMonitor(QWidget):
         
         layout_principal.addLayout(layout_inf)
 
-    def _criar_input(self, titulo, valor_inicial):
+    def _criar_input(self, titulo, valor_inicial, chave):
         layout = QVBoxLayout()
         lbl = QLabel(f"<b>{titulo}</b>"); lbl.setAlignment(Qt.AlignCenter)
         caixa = QLineEdit(valor_inicial); caixa.setAlignment(Qt.AlignCenter)
         caixa.setFixedWidth(55)
         layout.addWidget(lbl); layout.addWidget(caixa)
+        self.inputs[chave] = caixa
         return layout
 
     def _criar_botao(self, texto, cor, callback):
@@ -180,6 +182,10 @@ class ViewMonitor(QWidget):
         btn.setStyleSheet(f"background-color: {cor}; font-weight: bold; border: 1px solid black;")
         if callback: btn.clicked.connect(callback)
         return btn
+    
+    def atualizar_botao_salvar(self, texto, cor):
+        self.btn_salvar.setText(texto)
+        self.btn_salvar.setStyleSheet(f"background-color: {cor}; font-weight: bold; border: 1px solid black;")
 
     def atualizar_graficos(self, dados_y_brutos):
         self.curva_bruta.setData(dados_y_brutos)
