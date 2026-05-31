@@ -17,9 +17,9 @@ fase = 'espera' # Estados: 'espera', 'monitorando', 'gravando'
 FREQ_AMOSTRAGEM = 100.0 # Hz (Mantendo o padrão do Berry: 1 amostra a cada 0.01s)
 tamanho_janela = int(10 * FREQ_AMOSTRAGEM) # segundos
 dados_brutos = [0] * tamanho_janela
+dados_filtro_hw = [0] * tamanho_janela
 
 arquivo_log = None
-contador_amostras = 0
 tempo_inicio_gravacao = 0
 duracao_segundos = 120
 
@@ -32,24 +32,38 @@ timer_simulador = None
 # ==============================================================================
 # LÓGICA / CONTROLLER
 # ==============================================================================
-def receber_dado(valor):
-    """Callback da porta Serial."""
-    global dados_brutos, contador_amostras
+def receber_dado(linha_texto):
+    """Callback que recebe a string bruta da porta Serial ou do Arquivo."""
+    global dados_brutos, dados_filtro_hw
+
     if fase in ['monitorando', 'gravando']:
-        dados_brutos.append(valor)
+        try:
+            partes = str(linha_texto).strip().split()
+            if not partes: return
+            
+            valor_bruto = float(partes[0])
+            # Se vier o segundo valor pela Serial, usa. Se não, copia o bruto (ou defina como 0)
+            valor_filtro = float(partes[1]) if len(partes) > 1 else valor_bruto
+            
+        except ValueError:
+            return # Ignora lixo da porta serial sem quebrar o programa
+
+        dados_brutos.append(valor_bruto)
         dados_brutos = dados_brutos[1:]
         
-        # Lógica de gravação contínua no TXT
+        dados_filtro_hw.append(valor_filtro)
+        dados_filtro_hw = dados_filtro_hw[1:]
+        
+        # Lógica de gravação contínua no TXT (Agora gravamos as duas colunas!)
         if fase == 'gravando' and arquivo_log is not None:
-            sub_tempo = contador_amostras / FREQ_AMOSTRAGEM
-            arquivo_log.write(f"{sub_tempo:.3f} {valor}\n")
-            contador_amostras += 1
+            tempo_decorrido = time.time() - tempo_inicio_gravacao
+            arquivo_log.write(f"{tempo_decorrido:.3f} {valor_bruto} {valor_filtro}\n")
 
 def atualizar_tela():
     """Relógio do GUI (QTimer a cada 20ms)."""
     if fase in ['monitorando', 'gravando']:
-        view.atualizar_graficos(dados_brutos)
-        
+        view.atualizar_graficos(dados_brutos, dados_filtro_hw)
+
     # Animação do botão e limite de tempo
     if fase == 'gravando':
         decorrido = time.time() - tempo_inicio_gravacao
@@ -94,7 +108,12 @@ def on_btn_abrir():
                 for linha in f:
                     partes = linha.strip().split()
                     if len(partes) >= 2:
-                        buffer_simulacao.append(int(partes[1]))
+                        # Se o arquivo foi gravado com a nova lógica (Tempo, Bruto, Filtro)
+                        if len(partes) >= 3:
+                            buffer_simulacao.append(f"{partes[1]} {partes[2]}")
+                        else:
+                            # Se for o arquivo antigo (só Tempo e Bruto)
+                            buffer_simulacao.append(f"{partes[1]}")
             
             modo_operacao = 'simulacao'
             indice_simulacao = 0
@@ -133,7 +152,7 @@ def on_btn_iniciar():
     print("[SISTEMA] Monitoramento Iniciado (AO VIVO).")
 
 def on_btn_gravar():
-    global fase, arquivo_log, contador_amostras, tempo_inicio_gravacao, duracao_segundos
+    global fase, arquivo_log, tempo_inicio_gravacao, duracao_segundos
     
     # Só permite gravar se a placa já estiver rodando
     if fase == 'monitorando':
@@ -145,7 +164,6 @@ def on_btn_gravar():
             
         duracao_segundos = minutos * 60.0
         tempo_inicio_gravacao = time.time()
-        contador_amostras = 0
         
         # Inicia a "máquina fotográfica"
         arquivo_log = open("sinal_bruto.txt", "w")

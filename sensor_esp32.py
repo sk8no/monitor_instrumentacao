@@ -33,22 +33,20 @@ class SensorESP32:
         while self.rodando and self.conexao and self.conexao.is_open:
             try:
                 if self.conexao.in_waiting > 0:
-                    linha = self.conexao.readline().decode('utf-8').strip()
+                    # O segredo 1: errors='ignore' protege contra ruído elétrico da placa
+                    linha = self.conexao.readline().decode('utf-8', errors='ignore').strip()
                     
-                    if linha.isdigit() and self.callback_dados:
-                        valor = int(linha)
+                    if linha:
+                        # CORREÇÃO AQUI: Usar o nome exato que foi declarado lá em cima!
+                        if self.callback_dados:
+                            self.callback_dados(linha)
                         
-                        # Futuro Passo 1.1: Se a gravação estiver ativa, salva no txt aqui!
-                        if self.arquivo_log:
-                            pass # self.arquivo_log.write(f"{time.time()},{valor}\n")
-                            
-                        # Envia o valor limpo de volta para o Monitor
-                        self.callback_dados(valor)
-            except Exception:
-                pass # Ignora eventuais lixos elétricos na leitura
+            except Exception as e:
+                # O segredo 2: Tirámos o "pass". Agora o assassino silencioso vai confessar!
+                print(f"[ERRO OCULTO NA THREAD] {e}")
             
             # Uma micro-pausa cirúrgica para não "fritar" o processador do computador
-            time.sleep(0.001) 
+            time.sleep(0.001)
 
     def parar(self):
         """Fecha a porta em segurança."""
