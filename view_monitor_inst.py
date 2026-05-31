@@ -23,24 +23,7 @@ class ViewMonitor(QWidget):
         # ==============================================================================
         layout_sup = QHBoxLayout()
         layout_sup.setSpacing(15)
-        
-        # 1. Barra Respiratória (Estreita e com margem)
-        container_barra = QVBoxLayout()
-        container_barra.setContentsMargins(0, 30, 0, 30) # Encolhe um pouco verticalmente
-        self.barra_resp = QProgressBar()
-        self.barra_resp.setOrientation(Qt.Vertical)
-        self.barra_resp.setValue(0)
-        self.barra_resp.setTextVisible(False)
-        self.barra_resp.setFixedWidth(25) # Tranca a largura
-        self.barra_resp.setStyleSheet("QProgressBar { background-color: #222222; border: none; } QProgressBar::chunk { background-color: #338855; }")
-        
-        lbl_100 = QLabel("100%"); lbl_100.setAlignment(Qt.AlignCenter)
-        lbl_0 = QLabel("0%"); lbl_0.setAlignment(Qt.AlignCenter)
-        container_barra.addWidget(lbl_100)
-        container_barra.addWidget(self.barra_resp, alignment=Qt.AlignHCenter)
-        container_barra.addWidget(lbl_0)
-        layout_sup.addLayout(container_barra) 
-        
+                
         # 2. Gráficos (Independentes e Customizáveis)
         layout_graficos = QVBoxLayout() 
         layout_graficos.setContentsMargins(20, 10, 30, 10) # Margens da área inteira de gráficos
@@ -85,7 +68,7 @@ class ViewMonitor(QWidget):
         self.frame_bpm = QFrame()
         self.frame_bpm.setMaximumWidth(largura_max_hud)
         self.frame_bpm.setMinimumHeight(180)
-        self.frame_bpm.setStyleSheet("background-color: gray; border: 1px solid black;")
+        self.frame_bpm.setStyleSheet("background-color: gray;")
         v_bpm = QVBoxLayout(self.frame_bpm)
         v_bpm.setContentsMargins(15, 15, 15, 15)
         
@@ -107,15 +90,18 @@ class ViewMonitor(QWidget):
         self.lbl_modo = QLabel("LIVRE"); self.lbl_modo.setFont(QFont("Arial", 11, QFont.Bold))
         r4_bpm.addWidget(self.lbl_modo); r4_bpm.addStretch()
         
-        v_bpm.addLayout(r1_bpm); v_bpm.addLayout(r2_bpm)
-        v_bpm.addStretch() 
-        v_bpm.addLayout(r3_bpm); v_bpm.addLayout(r4_bpm)
+        v_bpm.addLayout(r1_bpm)
+        v_bpm.addLayout(r2_bpm)
+        v_bpm.addSpacing(20)    # Cria um respiro fixo entre as duas informações
+        v_bpm.addLayout(r3_bpm)
+        v_bpm.addLayout(r4_bpm)
+        v_bpm.addStretch()      # A mola no final empurra os 4 elementos para o topo
         
         # --- HUD Baixo (RR / AMP / DFA) ---
         self.frame_rr = QFrame()
         self.frame_rr.setMaximumWidth(largura_max_hud)
         self.frame_rr.setMinimumHeight(180)
-        self.frame_rr.setStyleSheet("background-color: gray; border: 1px solid black;")
+        self.frame_rr.setStyleSheet("background-color: gray;")
         v_rr = QVBoxLayout(self.frame_rr)
         v_rr.setContentsMargins(15, 15, 15, 15)
         
@@ -139,9 +125,12 @@ class ViewMonitor(QWidget):
         self.lbl_med = QLabel("1.601"); self.lbl_med.setFont(QFont("Arial", 12, QFont.Bold))
         r4_rr.addWidget(self.lbl_dfa); r4_rr.addStretch(); r4_rr.addWidget(self.lbl_med)
         
-        v_rr.addLayout(r1_rr); v_rr.addLayout(r2_rr)
-        v_rr.addStretch()
-        v_rr.addLayout(r3_rr); v_rr.addLayout(r4_rr)
+        v_rr.addLayout(r1_rr)
+        v_rr.addLayout(r2_rr)
+        v_rr.addSpacing(20)     # Cria um respiro fixo
+        v_rr.addLayout(r3_rr)
+        v_rr.addLayout(r4_rr)
+        v_rr.addStretch()       # A mola no final empurra os 4 elementos para o topo
         
         hud_layout.addWidget(self.frame_bpm)
         hud_layout.addWidget(self.frame_rr)
@@ -155,10 +144,6 @@ class ViewMonitor(QWidget):
         # ==============================================================================
         layout_inf = QHBoxLayout()
         layout_inf.setSpacing(10)
-        
-        layout_inf.addLayout(self._criar_input("Tempo (s)", self.config.get('tempo', '10.0')))
-        layout_inf.addLayout(self._criar_input("Pausa:", self.config.get('pausa', '1.0')))
-        layout_inf.addLayout(self._criar_input("Ciclos", self.config.get('ciclos', '5')))
         
         layout_inf.addSpacing(20) 
         
