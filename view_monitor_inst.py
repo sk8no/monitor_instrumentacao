@@ -157,12 +157,12 @@ class ViewMonitor(QWidget):
         
         layout_inf.addLayout(self._criar_input("Minutos", self.config.get('duracao', '2.0'),'minutos'), stretch=1)
         
-        self.btn_salvar = self._criar_botao("GRAVAR", "#33b5e5", self.callbacks.get('btn_salvar'))
-        self.btn_report = self._criar_botao("REPORT", "#ffff66", None)
+        self.btn_gravar = self._criar_botao("GRAVAR", "#33b5e5", self.callbacks.get('btn_gravar'))
+        self.btn_salvar = self._criar_botao("SALVAR", "#ffff66", self.callbacks.get('btn_salvar'))
         self.btn_parar = self._criar_botao("PARAR", "#ff3333", self.callbacks.get('btn_parar'))
         
+        layout_inf.addWidget(self.btn_gravar, stretch=2)
         layout_inf.addWidget(self.btn_salvar, stretch=2)
-        layout_inf.addWidget(self.btn_report, stretch=2)
         layout_inf.addWidget(self.btn_parar, stretch=2)
         
         layout_principal.addLayout(layout_inf)
@@ -183,9 +183,9 @@ class ViewMonitor(QWidget):
         if callback: btn.clicked.connect(callback)
         return btn
     
-    def atualizar_botao_salvar(self, texto, cor):
-        self.btn_salvar.setText(texto)
-        self.btn_salvar.setStyleSheet(f"background-color: {cor}; font-weight: bold; border: 1px solid black;")
+    def atualizar_botao_gravar(self, texto, cor):
+        self.btn_gravar.setText(texto)
+        self.btn_gravar.setStyleSheet(f"background-color: {cor}; font-weight: bold; border: 1px solid black;")
 
     def atualizar_graficos(self, dados_y_brutos):
         self.curva_bruta.setData(dados_y_brutos)

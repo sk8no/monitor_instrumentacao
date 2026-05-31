@@ -56,3 +56,8 @@ class SensorESP32:
         if self.conexao and self.conexao.is_open:
             self.conexao.close()
             print("[SENSOR] Conexão serial encerrada.")
+
+    def enviar_comando(self, comando):
+        """Envia um texto/caractere para o ESP32 via USB."""
+        if self.conexao and self.conexao.is_open:
+            self.conexao.write(comando.encode('utf-8'))
