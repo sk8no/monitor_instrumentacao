@@ -20,7 +20,7 @@ dados_brutos = [0] * tamanho_janela
 dados_filtro_hw = [0] * tamanho_janela
 
 arquivo_log = None
-tempo_inicio_gravacao = 0
+contador_amostras = 0
 duracao_segundos = 120
 
 # Lógica de Simulação
@@ -34,7 +34,7 @@ timer_simulador = None
 # ==============================================================================
 def receber_dado(linha_texto):
     """Callback que recebe a string bruta da porta Serial ou do Arquivo."""
-    global dados_brutos, dados_filtro_hw
+    global dados_brutos, dados_filtro_hw, contador_amostras
 
     if fase in ['monitorando', 'gravando']:
         try:
@@ -56,21 +56,28 @@ def receber_dado(linha_texto):
         
         # Lógica de gravação contínua no TXT (Agora gravamos as duas colunas!)
         if fase == 'gravando' and arquivo_log is not None:
-            tempo_decorrido = time.time() - tempo_inicio_gravacao
-            arquivo_log.write(f"{tempo_decorrido:.3f} {valor_bruto} {valor_filtro}\n")
+            tempo_sintetico = contador_amostras / 100.0
+            # Grava as 3 colunas no temporário
+            arquivo_log.write(f"{tempo_sintetico:.3f} {valor_bruto} {valor_filtro}\n")
+            contador_amostras += 1
 
 def atualizar_tela():
     """Relógio do GUI (QTimer a cada 20ms)."""
     if fase in ['monitorando', 'gravando']:
         view.atualizar_graficos(dados_brutos, dados_filtro_hw)
 
-    # Animação do botão e limite de tempo
+    # Animação do botão e limite de tempo (Restaurado!)
     if fase == 'gravando':
-        decorrido = time.time() - tempo_inicio_gravacao
-        if decorrido >= duracao_segundos:
+        # Calcula o tempo perfeitamente baseado nas amostras que chegaram
+        decorrido_sintetico = contador_amostras / 100.0
+        
+        if decorrido_sintetico >= duracao_segundos:
+            # O tempo estourou o limite do seu input! Salva e fecha tudo automaticamente.
             finalizar_gravacao()
+            # (Ou chame a sua finalizar_gravacao() se tiver uma função separada para isso)
         else:
-            view.atualizar_botao_gravar(f"{decorrido:.0f}s / {duracao_segundos:.0f}s", "#ff6666")
+            # Continua a animação do botão usando a sua função original da View
+            view.atualizar_botao_gravar(f"{decorrido_sintetico:.0f}s / {duracao_segundos:.0f}s", "#ff4444")
 
 def finalizar_gravacao():
     global fase, arquivo_log
@@ -151,50 +158,97 @@ def on_btn_iniciar():
     sensor.enviar_comando('1')
     print("[SISTEMA] Monitoramento Iniciado (AO VIVO).")
 
-def on_btn_gravar():
-    global fase, arquivo_log, tempo_inicio_gravacao, duracao_segundos
+def on_btn_gravar(): 
+    global fase, arquivo_log, contador_amostras, duracao_segundos
     
-    # Só permite gravar se a placa já estiver rodando
     if fase == 'monitorando':
-        try:
-            # Busca o valor que o usuário digitou na tela
-            minutos = float(view.inputs['minutos'].text())
-        except ValueError:
-            minutos = 2.0 # Fallback caso digitem letras
-            
-        duracao_segundos = minutos * 60.0
-        tempo_inicio_gravacao = time.time()
-        
-        # Inicia a "máquina fotográfica"
-        arquivo_log = open("sinal_bruto.txt", "w")
         fase = 'gravando'
+        contador_amostras = 0 # Zera o relógio cravado
         
-        view.atualizar_botao_gravar("GRAVANDO...", "orange")
-        print(f"[SISTEMA] Gravando sinal bruto por {minutos} minuto(s)...")
+        try:
+            texto_digitado = view.inputs['minutos'].text() 
+            duracao_segundos = float(texto_digitado)*60
+        except (ValueError, KeyError) as e:
+            print(f"[AVISO] Erro ao ler o input de tempo ({e}). Usando o padrão de {duracao_segundos}s.")
+            
+        arquivo_log = open("sinal_bruto.txt", "w") 
+        
+        view.btn_gravar.setText("GRAVANDO...")
+        view.btn_gravar.setStyleSheet("background-color: #ff4444; font-weight: bold; border: 1px solid black; color: white;")
+
+def finalizar_gravacao():
+    """Encerra a gravação no tempo exato, fecha o arquivo e aguarda o clique em SALVAR."""
+    global fase, arquivo_log
+    
+    fase = 'monitorando' # O gráfico volta a correr livremente, mas a gravação para
+    
+    if arquivo_log:
+        arquivo_log.close() # Descarrega os últimos milissegundos da RAM para o disco
+        arquivo_log = None
+        
+    # Animação de sucesso no botão
+    view.btn_gravar.setText("PRONTO! CLIQUE SALVAR")
+    view.btn_gravar.setStyleSheet("background-color: #44aa44; font-weight: bold; border: 1px solid black; color: white;")
+    
+    print("[SISTEMA] Tempo da coleta atingido com precisão. Aguardando comando para salvar.")
 
 def on_btn_salvar():
-    """Pega o arquivo temporário, gera um número em sequência e move para a pasta segura."""
+    """Lê o arquivo temporário, divide em bruto e filtro, e salva com numeração sequencial."""
+    global arquivo_log, fase
+    import os
+    
+    # 1. O SEGREDO QUE FALTAVA: Fechar o arquivo temporário para descarregar a memória RAM para o disco!
+    if arquivo_log:
+        arquivo_log.close()
+        arquivo_log = None
+        fase = 'espera' # Pára de gravar e volta para monitoramento
+
     if not os.path.exists("sinal_bruto.txt"):
         print("[ERRO] Nenhuma amostra temporária encontrada. Use o botão GUARDAR primeiro.")
         return
         
     pasta_destino = "saidas_salvas"
-    os.makedirs(pasta_destino, exist_ok=True) # Cria a pasta se ela não existir
+    os.makedirs(pasta_destino, exist_ok=True) 
     
     # Procura qual é o próximo número disponível
     indice = 1
     while True:
-        # Formata o nome para ficar bonito: saida_bruta_001.txt, saida_bruta_002.txt
-        nome_arquivo = f"saida_bruta_{indice:03d}.txt" 
-        caminho_completo = os.path.join(pasta_destino, nome_arquivo)
+        # 2. DEVOLVI OS SEUS NOMES ORIGINAIS AQUI:
+        nome_bruto = f"saida_bruta_{indice:03d}.txt"
+        nome_filtro = f"saida_filtro_{indice:03d}.txt"
         
-        if not os.path.exists(caminho_completo):
-            break # Encontrou um nome livre!
+        caminho_bruto = os.path.join(pasta_destino, nome_bruto)
+        caminho_filtro = os.path.join(pasta_destino, nome_filtro)
+        
+        if not os.path.exists(caminho_bruto) and not os.path.exists(caminho_filtro):
+            break 
         indice += 1
         
-    # Move o arquivo e renomeia ao mesmo tempo
-    shutil.move("sinal_bruto.txt", caminho_completo)
-    print(f"[SUCESSO] Arquivo salvo permanentemente como: {caminho_completo}")
+    try:
+        # Agora o arquivo já está fechado e pronto para ser lido com os dados reais
+        with open("sinal_bruto.txt", "r") as f_temp:
+            linhas = f_temp.readlines()
+            
+        with open(caminho_bruto, "w") as f_bruto, open(caminho_filtro, "w") as f_filtro:
+            for linha in linhas:
+                partes = linha.strip().split()
+                if len(partes) >= 3:
+                    tempo = partes[0]
+                    bruto = partes[1]
+                    filtro = partes[2]
+                    
+                    f_bruto.write(f"{tempo} {bruto}\n")
+                    f_filtro.write(f"{tempo} {filtro}\n")
+        
+        # Limpa o arquivo temporário
+        os.remove("sinal_bruto.txt")
+        
+        print(f"[SUCESSO] Sinais divididos e salvos permanentemente na pasta {pasta_destino}:")
+        print(f" -> {nome_bruto}")
+        print(f" -> {nome_filtro}")
+        
+    except Exception as e:
+        print(f"[ERRO] Falha ao processar e separar os arquivos: {e}")
 
 def on_btn_parar():
     """Botão Vermelho: Desliga tudo."""
