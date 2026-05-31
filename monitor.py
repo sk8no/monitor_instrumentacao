@@ -4,6 +4,7 @@ import os
 import shutil
 from PyQt5.QtWidgets import QApplication
 from PyQt5.QtCore import QTimer
+from PyQt5 import QtCore
 from sensor_esp32 import SensorESP32
 from view_monitor_inst import ViewMonitor
 
@@ -21,6 +22,12 @@ arquivo_log = None
 contador_amostras = 0
 tempo_inicio_gravacao = 0
 duracao_segundos = 120
+
+# Lógica de Simulação
+modo_operacao = 'livre' # Pode ser 'livre' (ESP32) ou 'simulacao' (Arquivo)
+buffer_simulacao = []
+indice_simulacao = 0
+timer_simulador = None
 
 # ==============================================================================
 # LÓGICA / CONTROLLER
@@ -61,15 +68,69 @@ def finalizar_gravacao():
     print("[SISTEMA] Gravação finalizada! Salvo em 'sinal_bruto.txt'.")
 
 # --- Callbacks dos Botões ---
+def rodar_simulacao():
+    """Ejeta 1 ponto do arquivo a cada 10ms."""
+    global indice_simulacao
+    # Continua ejetando dados tanto se estiver só olhando ou gravando um trecho
+    if fase in ['monitorando', 'gravando'] and modo_operacao == 'simulacao':
+        if indice_simulacao < len(buffer_simulacao):
+            receber_dado(buffer_simulacao[indice_simulacao])
+            indice_simulacao += 1
+        else:
+            on_btn_parar()
+            print("[SISTEMA] Fim do arquivo atingido.")
+
+def on_btn_abrir():
+    """Botão Direito (Cinza): Escolhe o arquivo e JÁ COMEÇA a tocar."""
+    global modo_operacao, buffer_simulacao, indice_simulacao, fase
+    
+    on_btn_parar() # Pára o ESP32 caso estivesse ligado
+    
+    caminho = view.abrir_dialogo_arquivo()
+    if caminho:
+        try:
+            with open(caminho, 'r') as f:
+                buffer_simulacao = []
+                for linha in f:
+                    partes = linha.strip().split()
+                    if len(partes) >= 2:
+                        buffer_simulacao.append(int(partes[1]))
+            
+            modo_operacao = 'simulacao'
+            indice_simulacao = 0
+            fase = 'monitorando' # Já entra no estado de rodar os gráficos!
+            
+            # Animação dos botões
+            nome_arquivo = os.path.basename(caminho)
+            view.btn_abrir.setText(f"LENDO:\n{nome_arquivo[:10]}")
+            view.btn_abrir.setStyleSheet("background-color: #d8bfd8; font-weight: bold; border: 1px solid black;")
+            
+            view.btn_iniciar.setText("INICIAR (Ao Vivo)")
+            view.btn_iniciar.setStyleSheet("background-color: #e1e1e1; font-weight: bold; border: 1px solid black;")
+            
+            # Dispara o play imediatamente
+            timer_simulador.start(10)
+            print(f"[SISTEMA] Simulando arquivo: {nome_arquivo} ({len(buffer_simulacao)} amostras).")
+        except Exception as e:
+            print(f"[ERRO] Falha ao ler arquivo: {e}")
+
 def on_btn_iniciar():
-    global fase
+    """Botão Esquerdo (Verde): Liga a placa ESP32 ao vivo."""
+    global fase, modo_operacao
+    
+    on_btn_parar() # Pára o arquivo caso estivesse a tocar
+    
+    modo_operacao = 'livre'
     fase = 'monitorando'
+    
     view.btn_iniciar.setText("MONITORANDO")
     view.btn_iniciar.setStyleSheet("background-color: #338855; font-weight: bold; border: 1px solid black; color: white;")
     
-    # Manda o ESP32 acordar e começar a enviar dados!
+    view.btn_abrir.setText("ABRIR ARQUIVO")
+    view.btn_abrir.setStyleSheet("background-color: #e1e1e1; font-weight: bold; border: 1px solid black;")
+    
     sensor.enviar_comando('1')
-    print("[SISTEMA] Monitorização Iniciada.")
+    print("[SISTEMA] Monitoramento Iniciado (AO VIVO).")
 
 def on_btn_gravar():
     global fase, arquivo_log, contador_amostras, tempo_inicio_gravacao, duracao_segundos
@@ -118,14 +179,23 @@ def on_btn_salvar():
     print(f"[SUCESSO] Arquivo salvo permanentemente como: {caminho_completo}")
 
 def on_btn_parar():
+    """Botão Vermelho: Desliga tudo."""
     global fase
     fase = 'espera'
+    
     if arquivo_log:
         arquivo_log.close()
-    # Manda o ESP32 calar-se antes de fechar o programa
-    sensor.enviar_comando('0')
-    sensor.parar()
-    app.quit()
+        
+    sensor.enviar_comando('0') # Manda o ESP calar-se
+    
+    if timer_simulador:
+        timer_simulador.stop() # Pára o arquivo
+    
+    # Reseta o visual dos botões
+    view.btn_iniciar.setText("INICIAR (Ao Vivo)")
+    view.btn_iniciar.setStyleSheet("background-color: #338855; font-weight: bold; border: 1px solid black;")
+    view.btn_abrir.setText("ABRIR ARQUIVO")
+    view.btn_abrir.setStyleSheet("background-color: #e1e1e1; font-weight: bold; border: 1px solid black;")
 
 # ==============================================================================
 # INICIALIZAÇÃO
@@ -133,9 +203,13 @@ def on_btn_parar():
 if __name__ == '__main__':
     app = QApplication(sys.argv)
     
+    # AGORA SIM! O relógio é criado com o motor do PyQt já a funcionar
+    timer_simulador = QtCore.QTimer()
+    timer_simulador.timeout.connect(rodar_simulacao)
     # 1. Configura os callbacks que a View vai chamar
     callbacks = {
         'btn_iniciar': on_btn_iniciar,
+        'btn_abrir': on_btn_abrir,
         'btn_gravar': on_btn_gravar,
         'btn_salvar': on_btn_salvar,
         'btn_parar': on_btn_parar

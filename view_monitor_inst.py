@@ -1,7 +1,8 @@
+import os
 import pyqtgraph as pg
 from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, 
                              QPushButton, QLabel, QLineEdit, QProgressBar, 
-                             QFrame)
+                             QFrame, QFileDialog)
 from PyQt5.QtCore import Qt
 from PyQt5.QtGui import QFont
 
@@ -149,9 +150,9 @@ class ViewMonitor(QWidget):
         layout_inf.addSpacing(20) 
         
         self.btn_iniciar = self._criar_botao("INICIAR", "#338855", self.callbacks.get('btn_iniciar')) 
-        self.btn_modo = self._criar_botao("Modo: Livre", "#e1e1e1", None)
+        self.btn_abrir = self._criar_botao("ABRIR", "#e1e1e1", self.callbacks.get('btn_abrir'))
         layout_inf.addWidget(self.btn_iniciar, stretch=2)
-        layout_inf.addWidget(self.btn_modo, stretch=2)
+        layout_inf.addWidget(self.btn_abrir, stretch=2)
         
         layout_inf.addSpacing(20) 
         
@@ -189,3 +190,16 @@ class ViewMonitor(QWidget):
 
     def atualizar_graficos(self, dados_y_brutos):
         self.curva_bruta.setData(dados_y_brutos)
+
+    def abrir_dialogo_arquivo(self):
+        """Abre a janela do sistema para escolher um arquivo .txt."""
+        pasta_padrao = os.path.join(os.getcwd(), "saidas_salvas")
+        os.makedirs(pasta_padrao, exist_ok=True) # Garante que a pasta existe para não dar erro
+        
+        caminho, _ = QFileDialog.getOpenFileName(
+            self, 
+            "Abrir Sinal Salvo", 
+            pasta_padrao, 
+            "Arquivos de Texto (*.txt)"
+        )
+        return caminho
