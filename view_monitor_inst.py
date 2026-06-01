@@ -40,7 +40,8 @@ class ViewMonitor(QWidget):
         self.ax_ppg.setYRange(0, 4095)
         self.curva_bruta = self.ax_ppg.plot(pen=pg.mkPen('y', width=2))
         self.curva_filtro = self.ax_ppg.plot(pen=pg.mkPen('g', width=2))
-        
+        self.curva_simulada = self.ax_ppg.plot(pen=pg.mkPen('c', width=2), name="Clone Digital (Python FIR)")
+
         container_ppg.addWidget(self.ax_ppg)
 
         # --- CONTAINER DO GRÁFICO INFERIOR (RR / Validação) ---
@@ -188,12 +189,16 @@ class ViewMonitor(QWidget):
         self.btn_gravar.setText(texto)
         self.btn_gravar.setStyleSheet(f"background-color: {cor}; font-weight: bold; border: 1px solid black;")
 
-    def atualizar_graficos(self, dados_y_brutos, dados_y_filtro=None):
+    def atualizar_graficos(self, dados_y_brutos, dados_y_filtro=None, dados_y_simulado=None):
         self.curva_bruta.setData(dados_y_brutos)
         
         # Se receber os dados do filtro de hardware, desenha a linha verde
         if dados_y_filtro is not None:
             self.curva_filtro.setData(dados_y_filtro)
+
+        # Se receber os dados do sinal simulado, desenha a linha azul
+        if dados_y_simulado is not None:
+            self.curva_simulada.setData(dados_y_simulado)
 
     def abrir_dialogo_arquivo(self):
         """Abre a janela do sistema para escolher um arquivo .txt."""

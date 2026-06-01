@@ -1,12 +1,36 @@
 import sys
-import time
 import os
-import shutil
+import numpy as np
+import scipy.signal as signal
 from PyQt5.QtWidgets import QApplication
 from PyQt5.QtCore import QTimer
 from PyQt5 import QtCore
 from sensor_esp32 import SensorESP32
 from view_monitor_inst import ViewMonitor
+
+# ======================================================================
+# CARREGAMENTO DO FILTRO DIGITAL (DNA do LTspice)
+# ======================================================================
+ARQUIVO_FILTRO = "func_transf.txt"
+
+try:
+    # O NumPy lê o arquivo ignorando os comentários (o cabeçalho com '#')
+    b_coeficientes = np.loadtxt(ARQUIVO_FILTRO)
+    a_coeficientes = [1.0] # O denominador de um filtro FIR é sempre 1
+    
+    # Verifica se carregou apenas um número por engano ou o array completo
+    if b_coeficientes.ndim == 0:
+        b_coeficientes = np.array([b_coeficientes])
+        
+    print(f"[SISTEMA] Filtro digital carregado com sucesso: {len(b_coeficientes)} multiplicadores.")
+    filtro_ativo = True
+
+except Exception as e:
+    print(f"[AVISO] Não foi possível carregar '{ARQUIVO_FILTRO}': {e}")
+    print("[AVISO] O monitor rodará sem o clone digital do LTspice.")
+    filtro_ativo = False
+    b_coeficientes = [1.0] # Filtro "transparente" (multiplica por 1, não faz nada)
+    a_coeficientes = [1.0]
 
 # ==============================================================================
 # VARIÁVEIS GLOBAIS DE MEMÓRIA
@@ -64,7 +88,11 @@ def receber_dado(linha_texto):
 def atualizar_tela():
     """Relógio do GUI (QTimer a cada 20ms)."""
     if fase in ['monitorando', 'gravando']:
-        view.atualizar_graficos(dados_brutos, dados_filtro_hw)
+        if filtro_ativo:
+            sinal_simulado_python = signal.lfilter(b_coeficientes, a_coeficientes, dados_brutos)
+        else :
+            sinal_simulado_python = None
+        view.atualizar_graficos(dados_brutos, dados_filtro_hw, sinal_simulado_python)
 
     # Animação do botão e limite de tempo (Restaurado!)
     if fase == 'gravando':
