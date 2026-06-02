@@ -45,19 +45,21 @@ class ViewMonitor(QWidget):
 
         container_ppg.addWidget(self.ax_ppg)
 
-        # --- CONTAINER DO GRÁFICO INFERIOR (RR / Validação) ---
-        container_rr = QVBoxLayout()
-        container_rr.setContentsMargins(0, 0, 0, 0) # Ajuste fino: Margens exclusivas do RR
+        # --- CONTAINER DO GRÁFICO INFERIOR (Comparação BERRY) ---
+        container_berry = QVBoxLayout()
+        container_berry.setContentsMargins(0, 0, 0, 0) 
         
-        self.ax_rr = pg.PlotWidget(title="Intervalo RR, Amplitude do PPG")
-        self.ax_rr.showGrid(x=True, y=True, alpha=0.3)
-        self.curva_rr = self.ax_rr.plot(pen=pg.mkPen('m', width=2))
+        self.ax_berry = pg.PlotWidget(title="PPG Sensor Berry (Bluetooth)")
+        self.ax_berry.showGrid(x=True, y=True, alpha=0.3)
+        self.ax_berry.enableAutoRange(axis='y')
+
+        self.curva_berry = self.ax_berry.plot(pen=pg.mkPen('m', width=2.5), name="Berry PPG")
         
-        container_rr.addWidget(self.ax_rr)
+        container_berry.addWidget(self.ax_berry)
 
         # Empilha os dois containers no layout central
         layout_graficos.addLayout(container_ppg)
-        layout_graficos.addLayout(container_rr)
+        layout_graficos.addLayout(container_berry) # Colocamos o berry embaixo!
         
         layout_sup.addLayout(layout_graficos, stretch=5)
         
@@ -171,30 +173,51 @@ class ViewMonitor(QWidget):
         layout_principal.addLayout(layout_inf)
 
         # ==============================================================================
-        # BARRA INFERIOR 2 (Controles de Visualização e Ferramentas)
+        # BARRA INFERIOR 2 (Controles de Visualização e Bluetooth)
         # ==============================================================================
         layout_inf_2 = QHBoxLayout()
         layout_inf_2.setSpacing(10)
-        
-        # Adiciona um pequeno recuo inicial para alinhar com a barra de cima
         layout_inf_2.addSpacing(20) 
         
-        # Cria o botão e liga ao callback do monitor.py
+        # 1. BOTÃO DE CONEXÃO BLUETOOTH (Controla a Thread)
+        self.btn_conectar_berry = self._criar_botao("BERRY: DESCONECTADO", "#e1e1e1", self.callbacks.get('btn_conectar_berry'))
+        layout_inf_2.addWidget(self.btn_conectar_berry, stretch=2)
+
+        # 2. BOTÃO DE VISUALIZAÇÃO DO BERRY (Apenas mostra/esconde a linha Magenta)
+        self.btn_toggle_berry = self._criar_botao("BERRY OCULTO", "#999999", self.callbacks.get('btn_toggle_berry'))
+        self.btn_toggle_berry.setStyleSheet("background-color: #999999; font-weight: bold; border: 1px solid black; color: white;")
+        layout_inf_2.addWidget(self.btn_toggle_berry, stretch=2)
+
+        # 3. BOTÃO DE VISUALIZAÇÃO DO FIR (O nosso botão verde original)
         self.btn_toggle_fir = self._criar_botao("LIGAR / DESLIGAR FIR", "#2ca02c", self.callbacks.get('btn_toggle_fir'))
-        # Um pequeno ajuste visual para manter o texto legível com o fundo verde
         self.btn_toggle_fir.setStyleSheet("background-color: #2ca02c; font-weight: bold; border: 1px solid black; color: white;")
-        
-        # Adiciona o botão com um peso pequeno
         layout_inf_2.addWidget(self.btn_toggle_fir, stretch=2)
         
-        # O PULO DO GATO: Como temos apenas um botão por enquanto, adicionamos uma mola (Stretch) gigante 
-        # no final. Isso empurra o nosso botão para a esquerda, mantendo o tamanho dele igual aos de cima, 
-        # e deixa o espaço da direita livre e preparado para os futuros botões!
-        layout_inf_2.addStretch(9) 
+        # A mola no final para empurrar os botões para a esquerda
+        layout_inf_2.addStretch(5) 
         
-        # Empilha a segunda barra no layout principal da janela
         layout_principal.addLayout(layout_inf_2)
 
+    def atualizar_graficos(self, dados_y_brutos, dados_y_filtro=None, dados_y_simulado=None, dados_y_berry=None):
+        self.curva_bruta.setData(dados_y_brutos)
+        
+        # Se receber os dados do filtro de hardware, desenha a linha verde
+        if dados_y_filtro is not None:
+            self.curva_filtro.setData(dados_y_filtro)
+        else:
+            self.curva_filtro.setData([])
+
+        # 3. Atualiza ou apaga o clone digital (Verde)
+        if dados_y_simulado is not None:
+            self.curva_simulada.setData(dados_y_simulado)
+        else:
+            self.curva_simulada.setData([])
+        # 4. Atualiza a referência comercial (Magenta)
+        if dados_y_berry is not None:
+            self.curva_berry.setData(dados_y_berry)
+        else:
+            self.curva_berry.setData([])
+    
     def _criar_input(self, titulo, valor_inicial, chave):
         layout = QVBoxLayout()
         lbl = QLabel(f"<b>{titulo}</b>"); lbl.setAlignment(Qt.AlignCenter)
@@ -222,19 +245,23 @@ class ViewMonitor(QWidget):
         else:
             self.btn_toggle_fir.setText("FIR DESLIGADO")
             self.btn_toggle_fir.setStyleSheet("background-color: #999999; font-weight: bold; border: 1px solid black; color: white;")
+    
+    def atualizar_botao_conexao_berry(self, texto, cor):
+        """Muda o status lido diretamente da classe do Bluetooth"""
+        # Limita o tamanho do texto para o botão não inchar demais na tela
+        texto_curto = texto[:25] + "..." if len(texto) > 25 else texto
+        self.btn_conectar_berry.setText(texto_curto)
+        # Usa texto preto para contrastar melhor com o lime, orange ou red
+        self.btn_conectar_berry.setStyleSheet(f"background-color: {cor}; font-weight: bold; border: 1px solid black; color: black;")
 
-    def atualizar_graficos(self, dados_y_brutos, dados_y_filtro=None, dados_y_simulado=None):
-        self.curva_bruta.setData(dados_y_brutos)
-        
-        # Se receber os dados do filtro de hardware, desenha a linha verde
-        if dados_y_filtro is not None:
-            self.curva_filtro.setData(dados_y_filtro)
-
-        # 3. Atualiza ou apaga o clone digital (Verde)
-        if dados_y_simulado is not None:
-            self.curva_simulada.setData(dados_y_simulado)
+    def atualizar_botao_toggle_berry(self, ligado):
+        """Anima o botão de mostrar/esconder o gráfico Magenta"""
+        if ligado:
+            self.btn_toggle_berry.setText("BERRY VISÍVEL")
+            self.btn_toggle_berry.setStyleSheet("background-color: #cc00cc; font-weight: bold; border: 1px solid black; color: white;") # Magenta
         else:
-            self.curva_simulada.setData([])
+            self.btn_toggle_berry.setText("BERRY OCULTO")
+            self.btn_toggle_berry.setStyleSheet("background-color: #999999; font-weight: bold; border: 1px solid black; color: white;") # Cinza
 
     def abrir_dialogo_arquivo(self):
         """Abre a janela do sistema para escolher um arquivo .txt."""

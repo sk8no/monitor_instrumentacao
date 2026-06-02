@@ -1,12 +1,14 @@
 import sys
 import os
 import numpy as np
+import threading
 import scipy.signal as signal
 from PyQt5.QtWidgets import QApplication
 from PyQt5.QtCore import QTimer
 from PyQt5 import QtCore
 from sensor_esp32 import SensorESP32
 from view_monitor_inst import ViewMonitor
+from sensor import SensorBerry
 
 # ======================================================================
 # CARREGAMENTO DO FILTRO DIGITAL (DNA do LTspice)
@@ -37,6 +39,7 @@ except Exception as e:
 # ==============================================================================
 fase = 'espera' # Estados: 'espera', 'monitorando', 'gravando'
 mostrar_fir = False
+mostrar_berry = False
 
 # Variáveis de Gravação
 FREQ_AMOSTRAGEM = 100.0 # Hz (Mantendo o padrão do Berry: 1 amostra a cada 0.01s)
@@ -55,9 +58,23 @@ indice_simulacao = 0
 timer_simulador = None
 
 # A esteira visual do clone digital (começa cheia de 'Vazio' para não desenhar lixo)
-dados_simulados = [np.nan] * tamanho_janela 
+dados_simulados = [0.0] * tamanho_janela 
 # O "Cérebro" do filtro: Ele guarda a energia acumulada dos capacitores virtuais
 estado_fir = signal.lfilter_zi(b_coeficientes, a_coeficientes) * 0.0
+
+dados_berry = [1.5] * tamanho_janela
+
+def receber_dados_berry(valores_tensao):
+    """Callback que recebe as rajadas de dados decodificados do sensor.py"""
+    global dados_berry
+
+    for valor in valores_tensao:
+        # O Berry manda pacotes rápidos, nós os enfileiramos um a um
+        dados_berry.append(valor)
+            
+    # Garante que a esteira não cresça infinitamente
+    # Corta a lista para manter apenas as amostras mais recentes (tamanho da janela)
+    dados_berry = dados_berry[-tamanho_janela:]
 
 # ==============================================================================
 # LÓGICA / CONTROLLER
@@ -107,14 +124,21 @@ def receber_dado(linha_texto):
 
 def atualizar_tela():
     """Relógio do GUI (QTimer a cada 20ms)."""
-    if fase in ['monitorando', 'gravando']:
-        if mostrar_fir:
-            sinal_para_tela = dados_simulados
-        else:
-            sinal_para_tela = None
-            
-        view.atualizar_graficos(dados_brutos, dados_filtro_hw, sinal_para_tela)
+    # 1. PREPARA AS ESTEIRAS VISUAIS
+    foto_bruto = list(dados_brutos)
+    foto_filtro = list(dados_filtro_hw)
+    foto_fir = list(dados_simulados) if mostrar_fir else None
+    foto_berry = list(dados_berry) if mostrar_berry else None
+    
+    # 2. PINTA A TELA (Usando as fotografias protegidas)
+    try:
+        view.atualizar_graficos(foto_bruto, foto_filtro, foto_fir, foto_berry)
+    except Exception as e:
+        print(f"[ERRO VISUAL] O gráfico engasgou: {e}")
 
+    if hasattr(sensor_berry, 'status_msg'):
+        view.atualizar_botao_conexao_berry(sensor_berry.status_msg, sensor_berry.cor_status)
+    
     # Animação do botão e limite de tempo (Restaurado!)
     if fase == 'gravando':
         # Calcula o tempo perfeitamente baseado nas amostras que chegaram
@@ -188,13 +212,6 @@ def on_btn_abrir():
             print(f"[SISTEMA] Simulando arquivo: {nome_arquivo} ({len(buffer_simulacao)} amostras).")
         except Exception as e:
             print(f"[ERRO] Falha ao ler arquivo: {e}")
-
-def on_btn_toggle_fir():
-    """Botão/Checkbox: Liga ou desliga a plotagem da linha Verde (Python FIR)."""
-    global mostrar_fir
-    mostrar_fir = not mostrar_fir
-    estado = "LIGADO" if mostrar_fir else "DESLIGADO"
-    view.atualizar_botao_fir(mostrar_fir)
 
 def on_btn_iniciar():
     """Botão Esquerdo (Verde): Liga a placa ESP32 ao vivo."""
@@ -315,7 +332,7 @@ def on_btn_parar():
         arquivo_log.close()
         
     sensor.enviar_comando('0') # Manda o ESP calar-se
-    
+
     if timer_simulador:
         timer_simulador.stop() # Pára o arquivo
     
@@ -324,6 +341,35 @@ def on_btn_parar():
     view.btn_iniciar.setStyleSheet("background-color: #338855; font-weight: bold; border: 1px solid black;")
     view.btn_abrir.setText("ABRIR ARQUIVO")
     view.btn_abrir.setStyleSheet("background-color: #e1e1e1; font-weight: bold; border: 1px solid black;")
+
+def on_btn_conectar_berry():
+    """Lança a Thread do Bluetooth ou desliga se já estiver rodando."""
+    if not sensor_berry.rodando:
+        # 1. Se estiver desligado: LIGA
+        thread_berry = threading.Thread(target=sensor_berry.iniciar, daemon=True)
+        thread_berry.start()
+        print("[SISTEMA] Comando de INICIALIZAÇÃO do Bluetooth enviado.")
+    else:
+        # 2. Se já estiver ligado: DESLIGA
+        sensor_berry.parar()
+        
+        # Forçamos a atualização visual imediata para a tela reagir
+        sensor_berry.status_msg = "BERRY: DESCONECTADO"
+        sensor_berry.cor_status = "#e1e1e1" # Retorna ao cinza claro original
+        print("[SISTEMA] Comando de PARADA do Bluetooth enviado.")
+
+def on_btn_toggle_berry():
+    """Liga ou desliga a linha Magenta no gráfico inferior."""
+    global mostrar_berry
+    mostrar_berry = not mostrar_berry
+    view.atualizar_botao_toggle_berry(mostrar_berry)
+
+def on_btn_toggle_fir():
+    """Botão/Checkbox: Liga ou desliga a plotagem da linha Verde (Python FIR)."""
+    global mostrar_fir
+    mostrar_fir = not mostrar_fir
+    estado = "LIGADO" if mostrar_fir else "DESLIGADO"
+    view.atualizar_botao_fir(mostrar_fir)
 
 # ==============================================================================
 # INICIALIZAÇÃO
@@ -336,12 +382,14 @@ if __name__ == '__main__':
     timer_simulador.timeout.connect(rodar_simulacao)
     # 1. Configura os callbacks que a View vai chamar
     callbacks = {
-        'btn_toggle_fir': on_btn_toggle_fir,
         'btn_iniciar': on_btn_iniciar,
         'btn_abrir': on_btn_abrir,
         'btn_gravar': on_btn_gravar,
         'btn_salvar': on_btn_salvar,
-        'btn_parar': on_btn_parar
+        'btn_parar': on_btn_parar,
+        'btn_conectar_berry': on_btn_conectar_berry, # <-- NOVO
+        'btn_toggle_berry': on_btn_toggle_berry,
+        'btn_toggle_fir': on_btn_toggle_fir
     }
     
     config_iniciais = {} # Usará os padrões definidos na View
@@ -355,6 +403,12 @@ if __name__ == '__main__':
     sensor.registrar_callback(receber_dado)
     sensor.iniciar()
     
+    # ==========================================================
+    # 3.1 Instancia o Sensor Berry (Bluetooth) em THREAD SEPARADA
+    # ==========================================================
+    sensor_berry = SensorBerry()
+    sensor_berry.registrar_callback(receber_dados_berry)
+
     # 4. Liga o relógio interno (50 fps = 20ms)
     timer = QTimer()
     timer.timeout.connect(atualizar_tela)
