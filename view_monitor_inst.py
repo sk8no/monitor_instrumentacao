@@ -1,3 +1,4 @@
+#view_monitor_inst.py
 import os
 import pyqtgraph as pg
 from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, 
@@ -76,21 +77,21 @@ class ViewMonitor(QWidget):
         v_bpm.setContentsMargins(15, 15, 15, 15)
         
         r1_bpm = QHBoxLayout()
-        lbl_bpm_t = QLabel("BPM:"); lbl_bpm_t.setFont(QFont("Arial", 9, QFont.Bold))
-        lbl_rpm_t = QLabel("RPM (s):"); lbl_rpm_t.setFont(QFont("Arial", 9, QFont.Bold))
+        lbl_bpm_t = QLabel("A"); lbl_bpm_t.setFont(QFont("Arial", 9, QFont.Bold))
+        lbl_rpm_t = QLabel("B"); lbl_rpm_t.setFont(QFont("Arial", 9, QFont.Bold))
         r1_bpm.addWidget(lbl_bpm_t); r1_bpm.addStretch(); r1_bpm.addWidget(lbl_rpm_t)
         
         r2_bpm = QHBoxLayout()
-        self.lbl_bpm = QLabel("59"); self.lbl_bpm.setFont(QFont("Arial", 12, QFont.Bold))
-        self.lbl_rpm = QLabel("8.333"); self.lbl_rpm.setFont(QFont("Arial", 12, QFont.Bold))
+        self.lbl_bpm = QLabel("a"); self.lbl_bpm.setFont(QFont("Arial", 12, QFont.Bold))
+        self.lbl_rpm = QLabel("b"); self.lbl_rpm.setFont(QFont("Arial", 12, QFont.Bold))
         r2_bpm.addWidget(self.lbl_bpm); r2_bpm.addStretch(); r2_bpm.addWidget(self.lbl_rpm)
         
         r3_bpm = QHBoxLayout()
-        lbl_modo_t = QLabel("MODO:"); lbl_modo_t.setFont(QFont("Arial", 9, QFont.Bold))
+        lbl_modo_t = QLabel("C"); lbl_modo_t.setFont(QFont("Arial", 9, QFont.Bold))
         r3_bpm.addWidget(lbl_modo_t); r3_bpm.addStretch()
         
         r4_bpm = QHBoxLayout()
-        self.lbl_modo = QLabel("LIVRE"); self.lbl_modo.setFont(QFont("Arial", 11, QFont.Bold))
+        self.lbl_modo = QLabel("D"); self.lbl_modo.setFont(QFont("Arial", 11, QFont.Bold))
         r4_bpm.addWidget(self.lbl_modo); r4_bpm.addStretch()
         
         v_bpm.addLayout(r1_bpm)
@@ -109,23 +110,23 @@ class ViewMonitor(QWidget):
         v_rr.setContentsMargins(15, 15, 15, 15)
         
         r1_rr = QHBoxLayout()
-        lbl_rr_t = QLabel("RR (s):"); lbl_rr_t.setFont(QFont("Arial", 9, QFont.Bold))
-        lbl_amp_t = QLabel("AMP (V):"); lbl_amp_t.setFont(QFont("Arial", 9, QFont.Bold))
+        lbl_rr_t = QLabel("E"); lbl_rr_t.setFont(QFont("Arial", 9, QFont.Bold))
+        lbl_amp_t = QLabel("F:"); lbl_amp_t.setFont(QFont("Arial", 9, QFont.Bold))
         r1_rr.addWidget(lbl_rr_t); r1_rr.addStretch(); r1_rr.addWidget(lbl_amp_t)
         
         r2_rr = QHBoxLayout()
-        self.lbl_rr = QLabel("1.010"); self.lbl_rr.setFont(QFont("Arial", 12, QFont.Bold))
-        self.lbl_amp = QLabel("1.260"); self.lbl_amp.setFont(QFont("Arial", 12, QFont.Bold))
+        self.lbl_rr = QLabel("e"); self.lbl_rr.setFont(QFont("Arial", 12, QFont.Bold))
+        self.lbl_amp = QLabel("f"); self.lbl_amp.setFont(QFont("Arial", 12, QFont.Bold))
         r2_rr.addWidget(self.lbl_rr); r2_rr.addStretch(); r2_rr.addWidget(self.lbl_amp)
         
         r3_rr = QHBoxLayout()
-        lbl_dfa_t = QLabel("DFA a1:"); lbl_dfa_t.setFont(QFont("Arial", 9, QFont.Bold))
-        lbl_med_t = QLabel("MED (V):"); lbl_med_t.setFont(QFont("Arial", 9, QFont.Bold))
+        lbl_dfa_t = QLabel("G"); lbl_dfa_t.setFont(QFont("Arial", 9, QFont.Bold))
+        lbl_med_t = QLabel("H"); lbl_med_t.setFont(QFont("Arial", 9, QFont.Bold))
         r3_rr.addWidget(lbl_dfa_t); r3_rr.addStretch(); r3_rr.addWidget(lbl_med_t)
         
         r4_rr = QHBoxLayout()
-        self.lbl_dfa = QLabel("0.90"); self.lbl_dfa.setFont(QFont("Arial", 12, QFont.Bold))
-        self.lbl_med = QLabel("1.601"); self.lbl_med.setFont(QFont("Arial", 12, QFont.Bold))
+        self.lbl_dfa = QLabel("g"); self.lbl_dfa.setFont(QFont("Arial", 12, QFont.Bold))
+        self.lbl_med = QLabel("h"); self.lbl_med.setFont(QFont("Arial", 12, QFont.Bold))
         r4_rr.addWidget(self.lbl_dfa); r4_rr.addStretch(); r4_rr.addWidget(self.lbl_med)
         
         v_rr.addLayout(r1_rr)
@@ -169,6 +170,31 @@ class ViewMonitor(QWidget):
         
         layout_principal.addLayout(layout_inf)
 
+        # ==============================================================================
+        # BARRA INFERIOR 2 (Controles de Visualização e Ferramentas)
+        # ==============================================================================
+        layout_inf_2 = QHBoxLayout()
+        layout_inf_2.setSpacing(10)
+        
+        # Adiciona um pequeno recuo inicial para alinhar com a barra de cima
+        layout_inf_2.addSpacing(20) 
+        
+        # Cria o botão e liga ao callback do monitor.py
+        self.btn_toggle_fir = self._criar_botao("LIGAR / DESLIGAR FIR", "#2ca02c", self.callbacks.get('btn_toggle_fir'))
+        # Um pequeno ajuste visual para manter o texto legível com o fundo verde
+        self.btn_toggle_fir.setStyleSheet("background-color: #2ca02c; font-weight: bold; border: 1px solid black; color: white;")
+        
+        # Adiciona o botão com um peso pequeno
+        layout_inf_2.addWidget(self.btn_toggle_fir, stretch=2)
+        
+        # O PULO DO GATO: Como temos apenas um botão por enquanto, adicionamos uma mola (Stretch) gigante 
+        # no final. Isso empurra o nosso botão para a esquerda, mantendo o tamanho dele igual aos de cima, 
+        # e deixa o espaço da direita livre e preparado para os futuros botões!
+        layout_inf_2.addStretch(9) 
+        
+        # Empilha a segunda barra no layout principal da janela
+        layout_principal.addLayout(layout_inf_2)
+
     def _criar_input(self, titulo, valor_inicial, chave):
         layout = QVBoxLayout()
         lbl = QLabel(f"<b>{titulo}</b>"); lbl.setAlignment(Qt.AlignCenter)
@@ -189,6 +215,14 @@ class ViewMonitor(QWidget):
         self.btn_gravar.setText(texto)
         self.btn_gravar.setStyleSheet(f"background-color: {cor}; font-weight: bold; border: 1px solid black;")
 
+    def atualizar_botao_fir(self, ligado):
+        if ligado:
+            self.btn_toggle_fir.setText("FIR LIGADO")
+            self.btn_toggle_fir.setStyleSheet("background-color: #2ca02c; font-weight: bold; border: 1px solid black; color: white;")
+        else:
+            self.btn_toggle_fir.setText("FIR DESLIGADO")
+            self.btn_toggle_fir.setStyleSheet("background-color: #999999; font-weight: bold; border: 1px solid black; color: white;")
+
     def atualizar_graficos(self, dados_y_brutos, dados_y_filtro=None, dados_y_simulado=None):
         self.curva_bruta.setData(dados_y_brutos)
         
@@ -196,9 +230,11 @@ class ViewMonitor(QWidget):
         if dados_y_filtro is not None:
             self.curva_filtro.setData(dados_y_filtro)
 
-        # Se receber os dados do sinal simulado, desenha a linha azul
+        # 3. Atualiza ou apaga o clone digital (Verde)
         if dados_y_simulado is not None:
             self.curva_simulada.setData(dados_y_simulado)
+        else:
+            self.curva_simulada.setData([])
 
     def abrir_dialogo_arquivo(self):
         """Abre a janela do sistema para escolher um arquivo .txt."""

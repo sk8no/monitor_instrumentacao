@@ -36,6 +36,7 @@ except Exception as e:
 # VARIÁVEIS GLOBAIS DE MEMÓRIA
 # ==============================================================================
 fase = 'espera' # Estados: 'espera', 'monitorando', 'gravando'
+mostrar_fir = False
 
 # Variáveis de Gravação
 FREQ_AMOSTRAGEM = 100.0 # Hz (Mantendo o padrão do Berry: 1 amostra a cada 0.01s)
@@ -53,12 +54,17 @@ buffer_simulacao = []
 indice_simulacao = 0
 timer_simulador = None
 
+# A esteira visual do clone digital (começa cheia de 'Vazio' para não desenhar lixo)
+dados_simulados = [np.nan] * tamanho_janela 
+# O "Cérebro" do filtro: Ele guarda a energia acumulada dos capacitores virtuais
+estado_fir = signal.lfilter_zi(b_coeficientes, a_coeficientes) * 0.0
+
 # ==============================================================================
 # LÓGICA / CONTROLLER
 # ==============================================================================
 def receber_dado(linha_texto):
     """Callback que recebe a string bruta da porta Serial ou do Arquivo."""
-    global dados_brutos, dados_filtro_hw, contador_amostras
+    global dados_brutos, dados_filtro_hw, contador_amostras, estado_fir, dados_simulados
 
     if fase in ['monitorando', 'gravando']:
         try:
@@ -77,6 +83,20 @@ def receber_dado(linha_texto):
         
         dados_filtro_hw.append(valor_filtro)
         dados_filtro_hw = dados_filtro_hw[1:]
+
+        # ==================================================================
+        # 2. O NOVO MOTOR DIGITAL EM TEMPO REAL
+        # ==================================================================
+        if filtro_ativo:
+            # Passa apenas o ÚNICO ponto novo. 
+            # zi=estado_fir entrega o passado. E a função devolve o novo estado_fir para o futuro!
+            resultado, estado_fir = signal.lfilter(b_coeficientes, a_coeficientes, [valor_bruto], zi=estado_fir)
+            dados_simulados.append(resultado[0])
+        else:
+            dados_simulados.append(np.nan)
+            
+        dados_simulados = dados_simulados[1:]
+        # ==================================================================
         
         # Lógica de gravação contínua no TXT (Agora gravamos as duas colunas!)
         if fase == 'gravando' and arquivo_log is not None:
@@ -88,11 +108,12 @@ def receber_dado(linha_texto):
 def atualizar_tela():
     """Relógio do GUI (QTimer a cada 20ms)."""
     if fase in ['monitorando', 'gravando']:
-        if filtro_ativo:
-            sinal_simulado_python = signal.lfilter(b_coeficientes, a_coeficientes, dados_brutos)
-        else :
-            sinal_simulado_python = None
-        view.atualizar_graficos(dados_brutos, dados_filtro_hw, sinal_simulado_python)
+        if mostrar_fir:
+            sinal_para_tela = dados_simulados
+        else:
+            sinal_para_tela = None
+            
+        view.atualizar_graficos(dados_brutos, dados_filtro_hw, sinal_para_tela)
 
     # Animação do botão e limite de tempo (Restaurado!)
     if fase == 'gravando':
@@ -167,6 +188,13 @@ def on_btn_abrir():
             print(f"[SISTEMA] Simulando arquivo: {nome_arquivo} ({len(buffer_simulacao)} amostras).")
         except Exception as e:
             print(f"[ERRO] Falha ao ler arquivo: {e}")
+
+def on_btn_toggle_fir():
+    """Botão/Checkbox: Liga ou desliga a plotagem da linha Verde (Python FIR)."""
+    global mostrar_fir
+    mostrar_fir = not mostrar_fir
+    estado = "LIGADO" if mostrar_fir else "DESLIGADO"
+    view.atualizar_botao_fir(mostrar_fir)
 
 def on_btn_iniciar():
     """Botão Esquerdo (Verde): Liga a placa ESP32 ao vivo."""
@@ -308,6 +336,7 @@ if __name__ == '__main__':
     timer_simulador.timeout.connect(rodar_simulacao)
     # 1. Configura os callbacks que a View vai chamar
     callbacks = {
+        'btn_toggle_fir': on_btn_toggle_fir,
         'btn_iniciar': on_btn_iniciar,
         'btn_abrir': on_btn_abrir,
         'btn_gravar': on_btn_gravar,
