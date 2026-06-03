@@ -10,6 +10,35 @@ from sensor_esp32 import SensorESP32
 from view_monitor_inst import ViewMonitor
 from sensor import SensorBerry
 
+# ==============================================================================
+# VARIÁVEIS GLOBAIS DE MEMÓRIA
+# ==============================================================================
+# define porta COM3 serial ou COM5 Bluetooth (serial)
+#PORTA = 'COM3' # Para cabo USB
+PORTA = 'COM5'
+
+fase = 'espera' # Estados: 'espera', 'monitorando', 'gravando'
+mostrar_fir = False
+mostrar_berry = False
+
+# Variáveis de Gravação
+FREQ_AMOSTRAGEM = 100.0 # Hz (Mantendo o padrão do Berry: 1 amostra a cada 0.01s)
+tamanho_janela = int(10 * FREQ_AMOSTRAGEM) # segundos
+dados_brutos = [0] * tamanho_janela
+dados_filtro_hw = [0] * tamanho_janela
+
+arquivo_log = None
+contador_amostras = 0
+duracao_segundos = 120
+
+# Lógica de Simulação
+modo_operacao = 'livre' # Pode ser 'livre' (ESP32) ou 'simulacao' (Arquivo)
+buffer_simulacao = []
+indice_simulacao = 0
+timer_simulador = None
+
+dados_berry = [1.5] * tamanho_janela
+
 # ======================================================================
 # CARREGAMENTO DO FILTRO DIGITAL (DNA do LTspice)
 # ======================================================================
@@ -34,35 +63,10 @@ except Exception as e:
     b_coeficientes = [1.0] # Filtro "transparente" (multiplica por 1, não faz nada)
     a_coeficientes = [1.0]
 
-# ==============================================================================
-# VARIÁVEIS GLOBAIS DE MEMÓRIA
-# ==============================================================================
-fase = 'espera' # Estados: 'espera', 'monitorando', 'gravando'
-mostrar_fir = False
-mostrar_berry = False
-
-# Variáveis de Gravação
-FREQ_AMOSTRAGEM = 100.0 # Hz (Mantendo o padrão do Berry: 1 amostra a cada 0.01s)
-tamanho_janela = int(10 * FREQ_AMOSTRAGEM) # segundos
-dados_brutos = [0] * tamanho_janela
-dados_filtro_hw = [0] * tamanho_janela
-
-arquivo_log = None
-contador_amostras = 0
-duracao_segundos = 120
-
-# Lógica de Simulação
-modo_operacao = 'livre' # Pode ser 'livre' (ESP32) ou 'simulacao' (Arquivo)
-buffer_simulacao = []
-indice_simulacao = 0
-timer_simulador = None
-
 # A esteira visual do clone digital (começa cheia de 'Vazio' para não desenhar lixo)
 dados_simulados = [0.0] * tamanho_janela 
 # O "Cérebro" do filtro: Ele guarda a energia acumulada dos capacitores virtuais
 estado_fir = signal.lfilter_zi(b_coeficientes, a_coeficientes) * 0.0
-
-dados_berry = [1.5] * tamanho_janela
 
 def receber_dados_berry(valores_tensao):
     """Callback que recebe as rajadas de dados decodificados do sensor.py"""
@@ -222,6 +226,15 @@ def on_btn_iniciar():
     modo_operacao = 'livre'
     fase = 'monitorando'
     
+    # 1. REABRE a porta Bluetooth (Aqui o Windows vai pensar por 1 ou 2 segundos)
+    if not sensor.rodando:
+        sensor.iniciar()
+        import time
+        time.sleep(0.5) # Dá um fôlego para o rádio estabilizar
+        
+    # 2. Acorda o ESP32
+    sensor.enviar_comando('1')
+    
     view.btn_iniciar.setText("MONITORANDO")
     view.btn_iniciar.setStyleSheet("background-color: #338855; font-weight: bold; border: 1px solid black; color: white;")
     
@@ -331,7 +344,14 @@ def on_btn_parar():
     if arquivo_log:
         arquivo_log.close()
         
-    sensor.enviar_comando('0') # Manda o ESP calar-se
+    # 1. Manda o ESP32 parar de transmitir
+    if sensor.conexao and sensor.conexao.is_open:
+        sensor.enviar_comando('0')
+        import time
+        time.sleep(0.1) # Dá tempo do rádio entregar a mensagem antes de cortarmos a linha
+        
+    # 2. Fecha a porta COM e mata a Thread de leitura
+    sensor.parar()
 
     if timer_simulador:
         timer_simulador.stop() # Pára o arquivo
@@ -398,8 +418,8 @@ if __name__ == '__main__':
     view = ViewMonitor(callbacks, config_iniciais)
     view.show()
     
-    # 3. Instancia o Sensor e liga a escuta na porta COM3
-    sensor = SensorESP32(porta='COM3')
+    # 3. Instancia o Sensor e liga a escuta na porta COM3 serial ou COM5 Bluetooth (serial)
+    sensor = SensorESP32(porta=PORTA)
     sensor.registrar_callback(receber_dado)
     sensor.iniciar()
     
