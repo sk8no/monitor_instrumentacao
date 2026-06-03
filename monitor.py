@@ -16,6 +16,7 @@ from sensor import SensorBerry
 # define porta COM3 serial ou COM5 Bluetooth (serial)
 #PORTA = 'COM3' # Para cabo USB
 PORTA = 'COM5'
+ARQUIVO_FILTRO = "func_transf.txt"
 
 fase = 'espera' # Estados: 'espera', 'monitorando', 'gravando'
 mostrar_fir = False
@@ -39,34 +40,12 @@ timer_simulador = None
 
 dados_berry = [1.5] * tamanho_janela
 
-# ======================================================================
-# CARREGAMENTO DO FILTRO DIGITAL (DNA do LTspice)
-# ======================================================================
-ARQUIVO_FILTRO = "func_transf.txt"
-
-try:
-    # O NumPy lê o arquivo ignorando os comentários (o cabeçalho com '#')
-    b_coeficientes = np.loadtxt(ARQUIVO_FILTRO)
-    a_coeficientes = [1.0] # O denominador de um filtro FIR é sempre 1
-    
-    # Verifica se carregou apenas um número por engano ou o array completo
-    if b_coeficientes.ndim == 0:
-        b_coeficientes = np.array([b_coeficientes])
-        
-    print(f"[SISTEMA] Filtro digital carregado com sucesso: {len(b_coeficientes)} multiplicadores.")
-    filtro_ativo = True
-
-except Exception as e:
-    print(f"[AVISO] Não foi possível carregar '{ARQUIVO_FILTRO}': {e}")
-    print("[AVISO] O monitor rodará sem o clone digital do LTspice.")
-    filtro_ativo = False
-    b_coeficientes = [1.0] # Filtro "transparente" (multiplica por 1, não faz nada)
-    a_coeficientes = [1.0]
-
-# A esteira visual do clone digital (começa cheia de 'Vazio' para não desenhar lixo)
+# Variáveis do Filtro Digital (O Clone do LTspice)
 dados_simulados = [0.0] * tamanho_janela 
-# O "Cérebro" do filtro: Ele guarda a energia acumulada dos capacitores virtuais
-estado_fir = signal.lfilter_zi(b_coeficientes, a_coeficientes) * 0.0
+b_coeficientes = [1.0] 
+a_coeficientes = [1.0]
+estado_fir = None
+filtro_ativo = False
 
 def receber_dados_berry(valores_tensao):
     """Callback que recebe as rajadas de dados decodificados do sensor.py"""
@@ -155,6 +134,31 @@ def atualizar_tela():
         else:
             # Continua a animação do botão usando a sua função original da View
             view.atualizar_botao_gravar(f"{decorrido_sintetico:.0f}s / {duracao_segundos:.0f}s", "#ff4444")
+
+def inicializar_clone_digital():
+    """Carrega o DNA do filtro do LTspice no momento em que o programa abre."""
+    global b_coeficientes, a_coeficientes, estado_fir, filtro_ativo, ARQUIVO_FILTRO
+        
+    try:
+        # O NumPy lê o arquivo ignorando os comentários (o cabeçalho com '#')
+        b_coeficientes = np.loadtxt(ARQUIVO_FILTRO)
+        
+        # Verifica se carregou apenas um número por engano ou o array completo
+        if b_coeficientes.ndim == 0:
+            b_coeficientes = np.array([b_coeficientes])
+            
+        print(f"[SISTEMA] Filtro digital carregado com sucesso: {len(b_coeficientes)} multiplicadores.")
+        filtro_ativo = True
+
+    except Exception as e:
+        print(f"[AVISO] Não foi possível carregar '{ARQUIVO_FILTRO}': {e}")
+        print("[AVISO] O monitor rodará sem o clone digital do LTspice.")
+        filtro_ativo = False
+        b_coeficientes = [1.0] # Filtro "transparente" (multiplica por 1, não faz nada)
+
+    # O "Cérebro" do filtro: Ele guarda a energia acumulada dos capacitores virtuais
+    # Fazemos isso fora do try/except para garantir que o estado exista mesmo se falhar
+    estado_fir = signal.lfilter_zi(b_coeficientes, a_coeficientes) * 0.0
 
 def finalizar_gravacao():
     global fase, arquivo_log
@@ -396,6 +400,8 @@ def on_btn_toggle_fir():
 # ==============================================================================
 if __name__ == '__main__':
     app = QApplication(sys.argv)
+    # 0. Prepara a matemática e os arquivos
+    inicializar_clone_digital()
     
     # AGORA SIM! O relógio é criado com o motor do PyQt já a funcionar
     timer_simulador = QtCore.QTimer()
