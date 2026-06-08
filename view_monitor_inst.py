@@ -38,10 +38,48 @@ class ViewMonitor(QWidget):
         
         self.ax_ppg = pg.PlotWidget(title="PPG") # PlotWidget cria um gráfico solto
         self.ax_ppg.showGrid(x=True, y=True, alpha=0.3)
-        self.ax_ppg.setYRange(0, 4095)
-        self.curva_bruta = self.ax_ppg.plot(pen=pg.mkPen('y', width=2))
-        self.curva_filtro = self.ax_ppg.plot(pen=pg.mkPen('g', width=2))
-        self.curva_simulada = self.ax_ppg.plot(pen=pg.mkPen('c', width=2), name="Clone Digital (Python FIR)")
+        self.ax_ppg.setYRange(0, 3.3)
+        eixo_esquerdo = self.ax_ppg.getAxis('left')
+        eixo_esquerdo.setLabel('ADC Bruto (0-3.3V)', color='y')
+        eixo_esquerdo.setTextPen('y')
+
+        self.curva_bruta = self.ax_ppg.plot(pen=pg.mkPen('y', width=2), name="Sinal bruto 3.3V")
+        self.curva_simulada = self.ax_ppg.plot(pen=pg.mkPen('c', width=2), name="Sinal simulado")
+
+        # 2. Criação do Eixo Secundário (Escala Direita)
+        # =====================================================================
+        p1 = self.ax_ppg.getPlotItem() # Acessa a estrutura interna do gráfico principal
+        self.view_secundaria = pg.ViewBox() # Cria a camada transparente para a nova escala
+        # Ativa o eixo direito da interface e o vincula à nova camada transparente
+        # Configura o texto e os números do eixo direito
+        eixo_direito = p1.getAxis('right')
+        eixo_direito.setLabel('Tensão (V)', color='g')
+        eixo_direito.setTextPen('g')
+        p1.showAxis('right')
+        p1.getAxis('right').linkToView(self.view_secundaria)
+        # Adiciona a camada secundária à cena gráfica e trava o eixo X junto com o principal
+        p1.scene().addItem(self.view_secundaria)
+        self.view_secundaria.setXLink(p1)
+        # Função para garantir que a camada secundária mude de tamanho junto com a janela
+        def updateViews():
+            self.view_secundaria.setGeometry(p1.vb.sceneBoundingRect())
+            self.view_secundaria.linkedViewChanged(p1.vb, self.view_secundaria.XAxis)
+        p1.vb.sigResized.connect(updateViews)
+        updateViews() # Chama uma vez para forçar o alinhamento inicial
+
+        # self.curva_filtro = self.ax_ppg.plot(pen=pg.mkPen('g', width=2), name="Sinal filtrado +-5V")
+        # =====================================================================
+        # 3. Adicionando uma curva na escala secundária
+        # =====================================================================
+        # ATENÇÃO: Como estamos numa ViewBox, não usamos o método .plot(). 
+        # Criamos um PlotDataItem e inserimos na ViewBox manualmente.
+        self.curva_filtro = pg.PlotDataItem(pen=pg.mkPen('g', width=2))
+        self.view_secundaria.addItem(self.curva_filtro)
+
+        # Configura os limites da nova escala (ex: -5 a 5V)
+        self.view_secundaria.setYRange(-5, 5)
+        #self.view_secundaria.setYRange(0, 3.3)
+
 
         container_ppg.addWidget(self.ax_ppg)
 

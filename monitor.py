@@ -71,17 +71,46 @@ def receber_dado(linha_texto):
             partes = str(linha_texto).strip().split()
             if not partes: return
             
-            valor_bruto = float(partes[0])
+            valor_bruto = int(partes[0])
             # Se vier o segundo valor pela Serial, usa. Se não, copia o bruto (ou defina como 0)
-            valor_filtro = float(partes[1]) if len(partes) > 1 else valor_bruto
+            valor_filtro = int(partes[1]) if len(partes) > 1 else 0
             
         except ValueError:
             return # Ignora lixo da porta serial sem quebrar o programa
 
-        dados_brutos.append(valor_bruto)
+        ESCALA_ESP = 3.3
+
+        # Supondo que 'dado_recebido' seja a string com o número entre 0 e 4095
+        # =========================================================
+        # ESCALA 1: ADC 12-bits para Voltagem (0 a 3.3V)
+        # =========================================================
+        # Trava de segurança para evitar picos bizarros fora do limite
+        valor_adc_cru = max(0, min(valor_bruto, 4095)) 
+        valor_bruto_escala = (valor_adc_cru / 4095.0) * ESCALA_ESP
+    
+        # A partir daqui, você salva 'tensao_v' na sua matriz v_sessao
+        # em vez do valor cru.
+        dados_brutos.append(valor_bruto_escala) # Enfileira o novo valor
         dados_brutos = dados_brutos[1:]
+
+        # ESCALA 2: Atenuador de Hardware (0.55V...2.77V -> -5V...+5V)
+        # =========================================================
+        # Trava de segurança para evitar picos bizarros fora do limite
+        valor_adc_filtro_cru = max(0, min(valor_filtro, 4095)) 
+        valor_filtro_escala_aux = (valor_adc_filtro_cru / 4095.0) * ESCALA_ESP
         
-        dados_filtro_hw.append(valor_filtro)
+        # atenuador teorico
+        #valor_filtro_escala = (valor_filtro_escala_aux*9 - 15) / 2 
+        # atenuador empirico
+        # Mapeamento Direto (Calibração do Multímetro)
+        # Mapeia de [1.58V ... 2.20V] (Lido pelo ESP) para [0.1V ... 2.68V] (Real do Sensor)
+        min_adc_lido = 1.58
+        max_adc_lido = 2.20
+        min_real = 0.1
+        max_real = 2.68
+        valor_filtro_escala = ((valor_filtro_escala_aux - min_adc_lido) / (max_adc_lido - min_adc_lido)) * (max_real - min_real) + min_real
+        
+        dados_filtro_hw.append(valor_filtro_escala) # Enfileira o novo valor
         dados_filtro_hw = dados_filtro_hw[1:]
 
         # ==================================================================
@@ -90,7 +119,7 @@ def receber_dado(linha_texto):
         if filtro_ativo:
             # Passa apenas o ÚNICO ponto novo. 
             # zi=estado_fir entrega o passado. E a função devolve o novo estado_fir para o futuro!
-            resultado, estado_fir = signal.lfilter(b_coeficientes, a_coeficientes, [valor_bruto], zi=estado_fir)
+            resultado, estado_fir = signal.lfilter(b_coeficientes, a_coeficientes, [valor_bruto_escala], zi=estado_fir)
             dados_simulados.append(resultado[0])
         else:
             dados_simulados.append(np.nan)
@@ -102,7 +131,7 @@ def receber_dado(linha_texto):
         if fase == 'gravando' and arquivo_log is not None:
             tempo_sintetico = contador_amostras / 100.0
             # Grava as 3 colunas no temporário
-            arquivo_log.write(f"{tempo_sintetico:.3f} {valor_bruto} {valor_filtro}\n")
+            arquivo_log.write(f"{tempo_sintetico:.3f} {valor_bruto_escala} {valor_filtro_escala}\n")
             contador_amostras += 1
 
 def atualizar_tela():
